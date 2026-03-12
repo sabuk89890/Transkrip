@@ -8,6 +8,18 @@ import { getSupabaseClient } from "@/lib/supabaseClient";
 const LOGO_LEFT =
   "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQdKc5ykXL2jHgrOcF0THeXnavy84OezuMSxw&s";
 const LOGO_RIGHT = "https://iili.io/q72MXsf.png";
+const BACKGROUNDS = [
+  "https://iili.io/qaE0fOF.jpg",
+  "https://iili.io/qaE09ix.jpg",
+  "https://iili.io/qaE0dlV.jpg",
+  "https://iili.io/qaE0oiv.jpg",
+  "https://iili.io/qaE0TUN.jpg",
+  "https://iili.io/qaE0axs.jpg",
+  "https://iili.io/qaE0AJI.jpg",
+  "https://iili.io/qaE0cWG.jpg",
+  "https://iili.io/qaE0W57.jpg",
+  "https://iili.io/qaE0hbe.jpg",
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,6 +28,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [backgroundSet, setBackgroundSet] = useState<string[]>(
+    BACKGROUNDS.slice(0, 3)
+  );
 
   useEffect(() => {
     let active = true;
@@ -33,6 +48,18 @@ export default function LoginPage() {
       active = false;
     };
   }, [router, supabase]);
+
+  useEffect(() => {
+    const pickRandomSet = () => {
+      const shuffled = [...BACKGROUNDS].sort(() => Math.random() - 0.5);
+      setBackgroundSet(shuffled.slice(0, 3));
+    };
+
+    pickRandomSet();
+    const interval = setInterval(pickRandomSet, 8000);
+
+    return () => clearInterval(interval);
+  }, []);
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -65,8 +92,22 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#0e1118] text-slate-100">
-      <div className="pointer-events-none absolute -left-32 top-0 h-96 w-96 rounded-full bg-[#f3b34c]/20 blur-[140px]" />
-      <div className="pointer-events-none absolute -right-32 bottom-0 h-[26rem] w-[26rem] rounded-full bg-[#4c7cf3]/20 blur-[160px]" />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 grid grid-rows-3 md:grid-rows-1 md:grid-cols-3"
+      >
+        {backgroundSet.map((image, index) => (
+          <div
+            key={`${image}-${index}`}
+            className="bg-cover bg-center"
+            style={{ backgroundImage: `url(${image})` }}
+          />
+        ))}
+      </div>
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/55 to-black/70"
+      />
 
       <div className="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-12">
         <div className="flex w-full items-center justify-between text-xs uppercase tracking-[0.3em] text-slate-400">
@@ -75,7 +116,7 @@ export default function LoginPage() {
           <Image src={LOGO_RIGHT} alt="Logo dinas" width={56} height={56} />
         </div>
 
-        <div className="mt-10 w-full max-w-xl rounded-[32px] border border-white/10 bg-[#141925]/90 p-10 shadow-[0_30px_80px_rgba(7,9,15,0.6)]">
+        <div className="mt-10 w-full max-w-md rounded-[32px] border border-white/20 bg-transparent p-8 shadow-[0_30px_80px_rgba(7,9,15,0.6)] backdrop-blur">
           <h1 className="font-serif text-3xl font-semibold italic text-amber-200">
             Transkrip Nilai SMP Negeri 1 Bukit
           </h1>
