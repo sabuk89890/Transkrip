@@ -82,28 +82,22 @@ export default function LoginPage() {
 
           <form onSubmit={onSubmit} className="mt-8 space-y-5">
             <div className="space-y-2">
-              <label className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                Username
-              </label>
               <input
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 className="w-full rounded-2xl border border-white/10 bg-[#0f141f] px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                placeholder="salman"
+                placeholder=""
                 required
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                Password
-              </label>
               <input
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 className="w-full rounded-2xl border border-white/10 bg-[#0f141f] px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                placeholder="salman"
+                placeholder=""
                 required
               />
             </div>
