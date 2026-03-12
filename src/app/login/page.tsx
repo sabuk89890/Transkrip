@@ -76,16 +76,9 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-10 w-full max-w-xl rounded-[32px] border border-white/10 bg-[#141925]/90 p-10 shadow-[0_30px_80px_rgba(7,9,15,0.6)]">
-          <p className="font-serif text-sm italic text-amber-200">
-            Transkrip Nilai SMP
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-            Masuk ke Dashboard Admin
+          <h1 className="font-serif text-3xl font-semibold italic text-amber-200">
+            Transkrip Nilai SMP Negeri 1 Bukit
           </h1>
-          <p className="mt-2 text-sm text-slate-400">
-            Gunakan akun admin Supabase Auth. Username akan otomatis disimpan
-            sebagai email dengan domain lokal.
-          </p>
 
           <form onSubmit={onSubmit} className="mt-8 space-y-5">
             <div className="space-y-2">
@@ -129,10 +122,6 @@ export default function LoginPage() {
               {loading ? "Memproses..." : "Masuk"}
             </button>
 
-            <div className="text-xs text-slate-500">
-              Hint: username <span className="text-slate-300">salman</span> &amp;
-              password <span className="text-slate-300">salman</span>.
-            </div>
             {!supabase ? (
               <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
                 Supabase env belum diisi. Tambahkan
