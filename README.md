@@ -53,24 +53,26 @@ create table if not exists app_settings (
   created_at timestamp with time zone default now()
 );
 
-create table if not exists scores (
-	id uuid primary key default gen_random_uuid(),
-	student_id uuid references students(id) on delete cascade,
-	tahun_ajaran text not null,
-	semester integer not null,
-	pai numeric,
-	pkn numeric,
-	b_indo numeric,
-	b_ing numeric,
-	mm numeric,
-	ipa numeric,
-	ips numeric,
-	pjok numeric,
-	inf numeric,
-	sbp numeric,
-	mk numeric,
-	created_at timestamp with time zone default now(),
-	unique (student_id, tahun_ajaran, semester)
+create table if not exists subjects (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  order_index integer not null default 0,
+  active boolean not null default true,
+  grades integer[] not null default '{7,8,9}',
+  created_at timestamp with time zone default now()
+);
+
+create unique index if not exists subjects_name_unique on subjects (lower(name));
+
+create table if not exists score_entries (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid references students(id) on delete cascade,
+  subject_id uuid references subjects(id) on delete cascade,
+  tahun_ajaran text not null,
+  semester integer not null,
+  score numeric,
+  created_at timestamp with time zone default now(),
+  unique (student_id, subject_id, tahun_ajaran, semester)
 );
 
 create table if not exists transkrip_documents (
@@ -101,6 +103,30 @@ alter table app_settings add column if not exists headmaster_nip text;
 
 Gunakan `students.tahun_ajaran` untuk menyimpan tahun ajaran ketika siswa masuk kelas 7.
 
+Seed awal mata pelajaran (contoh):
+
+```sql
+insert into subjects (name, order_index, grades) values
+	('Pendidikan Agama dan Budi Pekerti', 1, '{7,8,9}'),
+	('Pendidikan Pancasila', 2, '{7,8,9}'),
+	('Bahasa Indonesia', 3, '{7,8,9}'),
+	('Bahasa Inggris', 4, '{7,8,9}'),
+	('Matematika', 5, '{7,8,9}'),
+	('Ilmu Pengetahuan Alam', 6, '{7,8,9}'),
+	('Ilmu Pengetahuan Sosial', 7, '{7,8,9}'),
+	('Pendidikan Jasmani, Olahraga, dan Kesehatan', 8, '{7,8,9}'),
+	('Informatika', 9, '{7,8,9}'),
+	('Seni, Budaya, dan Prakarya', 10, '{7,8,9}'),
+	('Muatan Lokal', 11, '{7,8,9}');
+```
+
+Contoh mapel khusus kelas 7 saja:
+
+```sql
+insert into subjects (name, order_index, grades)
+values ('Koding', 12, '{7}');
+```
+
 ## Format XLS
 
-File XLS harus berisi kolom dasar siswa (Nama Siswa, NISN, Tempat Lahir, Tanggal Lahir, No. Ijazah, Tanggal Kelulusan) dan kolom nilai mapel (PAI, PKN, B. Indo, B. Ing, MM, IPA, IPS, PJOK, INF, SBP, MK).
+File XLS harus berisi kolom dasar siswa (Nama Siswa, NISN, Tempat Lahir, Tanggal Lahir, No. Ijazah, Tanggal Kelulusan) dan kolom nilai mapel sesuai daftar di menu Pengaturan.

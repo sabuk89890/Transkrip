@@ -33,7 +33,7 @@ export default function DashboardPage() {
       .order("nama");
 
     if (error) {
-      setStatus("Gagal memuat data siswa.");
+      setStatus("Gagal memuat data murid.");
       return;
     }
 
@@ -82,13 +82,23 @@ export default function DashboardPage() {
   };
 
   const totalStudents = students.length;
-  const totalTahunAjaran = useMemo(() => {
-    const set = new Set(
-      students.map((student) => (student.tahun_ajaran ?? "").trim())
-    );
-    set.delete("");
-    return set.size;
-  }, [students]);
+  const classCounts = useMemo(() => {
+    const counts = {
+      total: students.length,
+      kelas7: 0,
+      kelas8: 0,
+      kelas9: 0,
+    };
+
+    students.forEach((student) => {
+      const kelas = getCurrentClass(student.tahun_ajaran);
+      if (kelas === 7) counts.kelas7 += 1;
+      if (kelas === 8) counts.kelas8 += 1;
+      if (kelas === 9) counts.kelas9 += 1;
+    });
+
+    return counts;
+  }, [students, settings]);
 
   const startEdit = (student: Student) => {
     setEditingId(student.id);
@@ -105,7 +115,7 @@ export default function DashboardPage() {
   const handleUpdate = async (id: string) => {
     if (!supabase) return;
     if (!editName.trim()) {
-      setStatus("Nama siswa wajib diisi.");
+      setStatus("Nama murid wajib diisi.");
       return;
     }
 
@@ -121,7 +131,7 @@ export default function DashboardPage() {
       .eq("id", id);
 
     if (error) {
-      setStatus("Gagal memperbarui data siswa.");
+      setStatus("Gagal memperbarui data murid.");
       setBusy(false);
       return;
     }
@@ -133,7 +143,7 @@ export default function DashboardPage() {
 
   const handleDelete = async (id: string) => {
     if (!supabase) return;
-    const confirmed = window.confirm("Hapus data siswa ini?");
+    const confirmed = window.confirm("Hapus data murid ini?");
     if (!confirmed) return;
 
     setBusy(true);
@@ -142,7 +152,7 @@ export default function DashboardPage() {
     const { error } = await supabase.from("students").delete().eq("id", id);
 
     if (error) {
-      setStatus("Gagal menghapus data siswa.");
+      setStatus("Gagal menghapus data murid.");
       setBusy(false);
       return;
     }
@@ -161,25 +171,41 @@ export default function DashboardPage() {
           Ringkasan Data
         </h1>
         <p className="mt-2 text-sm text-slate-400">
-          Statistik singkat dan daftar siswa aktif.
+          Statistik singkat dan daftar murid aktif.
         </p>
       </header>
 
-      <section className="grid gap-4 md:grid-cols-2">
+      <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-[26px] border border-white/10 bg-[#121a2a] p-6">
           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
-            Jumlah Siswa
+            Jumlah Murid (Total)
           </p>
           <p className="mt-3 text-3xl font-semibold text-white">
-            {totalStudents}
+            {classCounts.total}
           </p>
         </div>
         <div className="rounded-[26px] border border-white/10 bg-[#121a2a] p-6">
           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
-            Jumlah Tahun Ajaran
+            Jumlah Kelas 7
           </p>
           <p className="mt-3 text-3xl font-semibold text-white">
-            {totalTahunAjaran}
+            {classCounts.kelas7}
+          </p>
+        </div>
+        <div className="rounded-[26px] border border-white/10 bg-[#121a2a] p-6">
+          <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
+            Jumlah Kelas 8
+          </p>
+          <p className="mt-3 text-3xl font-semibold text-white">
+            {classCounts.kelas8}
+          </p>
+        </div>
+        <div className="rounded-[26px] border border-white/10 bg-[#121a2a] p-6">
+          <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
+            Jumlah Kelas 9
+          </p>
+          <p className="mt-3 text-3xl font-semibold text-white">
+            {classCounts.kelas9}
           </p>
         </div>
       </section>
@@ -206,7 +232,7 @@ export default function DashboardPage() {
       <section className="rounded-[28px] border border-white/10 bg-[#121a2a] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-white">Data Siswa</h2>
+            <h2 className="text-lg font-semibold text-white">Data Murid</h2>
             <p className="mt-1 text-sm text-slate-400">
               Tampilkan nama, tahun ajaran kelas 7, dan aksi.
             </p>
@@ -222,7 +248,7 @@ export default function DashboardPage() {
         <div className="mt-6 space-y-3">
           {students.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-slate-400">
-              Belum ada data siswa.
+              Belum ada data murid.
             </div>
           ) : (
             students.map((student) => (

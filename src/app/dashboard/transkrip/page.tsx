@@ -6,7 +6,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import QRCode from "qrcode";
 import { getSupabaseClient } from "@/lib/supabaseClient";
-import { normalizeHeader, SUBJECTS, STUDENT_FIELDS } from "@/lib/subjects";
+import { normalizeHeader, STUDENT_FIELDS } from "@/lib/subjects";
 
 type Student = {
   id: string;
@@ -22,7 +22,7 @@ type Student = {
 type ImportRow = {
   nama: string;
   nisn: string;
-  scores: Record<string, number | null>;
+  scores: Record<string, number | null | undefined>;
 };
 
 type ImportError = {
@@ -30,10 +30,20 @@ type ImportError = {
   reason: string;
 };
 
-type ScoreRow = {
-  semester: number;
+type Subject = {
+  id: string;
+  name: string;
+  order_index: number;
+  active: boolean;
+  grades: number[];
+};
+
+type ScoreEntry = {
+  student_id: string;
+  subject_id: string;
   tahun_ajaran: string;
-  [key: string]: string | number | null;
+  semester: number;
+  score: number | null;
 };
 
 type TranskripDoc = {
@@ -60,24 +70,6 @@ const PACIFICO_FONT_PATH = "/fonts/Pacifico-Regular.ttf";
 const PACIFICO_FONT_NAME = "Pacifico";
 let pacificoLoaded = false;
 
-const SUBJECTS_FULL = [
-  { key: "pai", label: "Pendidikan Agama dan Budi Pekerti" },
-  { key: "pkn", label: "Pendidikan Pancasila" },
-  { key: "b_indo", label: "Bahasa Indonesia" },
-  { key: "mm", label: "Matematika" },
-  { key: "ipa", label: "Ilmu Pengetahuan Alam" },
-  { key: "ips", label: "Ilmu Pengetahuan Sosial" },
-  { key: "b_ing", label: "Bahasa Inggris" },
-  {
-    key: "pjok",
-    label: "Pendidikan Jasmani, Olahraga, dan Kesehatan",
-  },
-  { key: "inf", label: "Informatika" },
-  { key: "sbp", label: "Seni, Budaya, dan Prakarya" },
-  { key: "mk_group", label: "Muatan Lokal" },
-  { key: "mk", label: "a. Bahasa Daerah" },
-];
-
 const semesterOptions = ["Ganjil", "Genap"] as const;
 
 export default function TranskripPage() {
@@ -88,6 +80,7 @@ export default function TranskripPage() {
   );
   const [importFile, setImportFile] = useState<File | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [transkripDocs, setTranskripDocs] = useState<Map<string, TranskripDoc>>(
     () => new Map()
   );
@@ -108,7 +101,7 @@ export default function TranskripPage() {
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editingSemester, setEditingSemester] = useState(1);
   const [editingScores, setEditingScores] = useState<Record<string, string>>(
-    () => Object.fromEntries(SUBJECTS.map((s) => [s.key, ""]))
+    {}
   );
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -127,6 +120,22 @@ export default function TranskripPage() {
     }
 
     setStudents((data ?? []) as Student[]);
+  };
+
+  const loadSubjects = async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from("subjects")
+      .select("id, name, order_index, active, grades")
+      .order("order_index", { ascending: true })
+      .order("name", { ascending: true });
+
+    if (error) {
+      setStatus(`Gagal memuat mata pelajaran. ${error.message}`);
+      return;
+    }
+
+    setSubjects((data ?? []) as Subject[]);
   };
 
   const loadSettings = async () => {
@@ -170,6 +179,7 @@ export default function TranskripPage() {
   useEffect(() => {
     if (supabase) {
       loadStudents();
+      loadSubjects();
       loadSettings();
       loadTranskripDocs();
     }
@@ -220,6 +230,24 @@ export default function TranskripPage() {
     const diff = selectedStart - studentStart;
     if (diff < 0 || diff > 2) return null;
     return diff * 2 + (semester === "Ganjil" ? 1 : 2);
+  };
+
+  const normalizeSubjectName = (value: string) =>
+    normalizeHeader(value).replace(/[^a-z0-9]/g, "");
+
+  const semesterToGrade = (semesterNumber: number) => {
+    if (semesterNumber <= 2) return 7;
+    if (semesterNumber <= 4) return 8;
+    return 9;
+  };
+
+  const subjectsForSemester = (semesterNumber: number) => {
+    const grade = semesterToGrade(semesterNumber);
+    return subjects.filter((subject) => {
+      if (!subject.active) return false;
+      const grades = subject.grades ?? [];
+      return grades.length ? grades.includes(grade) : true;
+    });
   };
 
   const loadImageAsDataUrl = async (url: string) => {
@@ -320,9 +348,12 @@ export default function TranskripPage() {
       throw new Error("Kolom Nama Siswa atau NISN tidak ditemukan.");
     }
 
+    const activeSubjects = subjects.filter((subject) => subject.active);
     const subjectIndexes = new Map<string, number>();
-    SUBJECTS.forEach((subject) => {
-      subjectIndexes.set(subject.key, resolveIndex(subject.aliases));
+    activeSubjects.forEach((subject) => {
+      const normalizedName = normalizeSubjectName(subject.name);
+      const index = headerMap.get(normalizedName);
+      subjectIndexes.set(subject.id, index ?? -1);
     });
 
     const result: ImportRow[] = [];
@@ -354,11 +385,12 @@ export default function TranskripPage() {
   };
 
   const handleDownloadTemplate = () => {
+    const activeSubjects = subjects.filter((subject) => subject.active);
     const headers = [
       "No",
       "Nama Siswa",
       "NISN",
-      ...SUBJECTS_FULL.map((subject) => subject.label),
+      ...activeSubjects.map((subject) => subject.name),
     ];
 
     const worksheet = XLSX.utils.aoa_to_sheet([headers]);
@@ -377,6 +409,10 @@ export default function TranskripPage() {
       setStatus("Tahun ajaran wajib diisi.");
       return;
     }
+    if (!subjects.length) {
+      setStatus("Mata pelajaran belum diatur di Pengaturan.");
+      return;
+    }
 
     setBusy(true);
     setStatus("Memproses file...");
@@ -390,8 +426,9 @@ export default function TranskripPage() {
       }
 
       const failures: ImportError[] = [];
-      const scoreRows = rows
-        .map((row) => {
+      const scoreEntries: ScoreEntry[] = [];
+
+      rows.forEach((row) => {
           const student = row.nisn
             ? studentByNisn.get(row.nisn.trim())
             : studentByName.get(normalizeName(row.nama));
@@ -401,7 +438,7 @@ export default function TranskripPage() {
               name: row.nama || row.nisn,
               reason: "Siswa tidak ditemukan. Tambahkan data siswa dulu.",
             });
-            return null;
+            return;
           }
 
           const semesterNumber = resolveSemester(student.tahun_ajaran);
@@ -411,22 +448,31 @@ export default function TranskripPage() {
               reason:
                 "Tahun ajaran siswa tidak cocok dengan tahun ajaran import.",
             });
-            return null;
+            return;
           }
 
-          return {
-            student_id: student.id,
-            tahun_ajaran: tahunAjaran.trim(),
-            semester: semesterNumber,
-            ...row.scores,
-          };
-        })
-        .filter(Boolean);
-
-      if (scoreRows.length > 0) {
-        const { error } = await supabase.from("scores").upsert(scoreRows, {
-          onConflict: "student_id,tahun_ajaran,semester",
+          const subjectsForGrade = subjectsForSemester(semesterNumber);
+          subjectsForGrade.forEach((subject) => {
+            scoreEntries.push({
+              student_id: student.id,
+              subject_id: subject.id,
+              tahun_ajaran: tahunAjaran.trim(),
+              semester: semesterNumber,
+              score:
+                row.scores[subject.id] === undefined
+                  ? null
+                  : (row.scores[subject.id] as number | null),
+            });
+          });
         });
+
+      if (scoreEntries.length > 0) {
+        const { error } = await supabase.from("score_entries").upsert(
+          scoreEntries,
+          {
+            onConflict: "student_id,subject_id,tahun_ajaran,semester",
+          }
+        );
 
         if (error) {
           setStatus(`Gagal menyimpan nilai ke Supabase. ${error.message}`);
@@ -512,28 +558,34 @@ export default function TranskripPage() {
   const handleOpenEdit = async (student: Student) => {
     setEditingStudent(student);
     setEditingSemester(1);
+    const initialSubjects = subjectsForSemester(1);
     setEditingScores(
-      Object.fromEntries(SUBJECTS.map((subject) => [subject.key, ""]))
+      Object.fromEntries(initialSubjects.map((subject) => [subject.id, ""]))
     );
 
     if (!supabase) return;
     const { data, error } = await supabase
-      .from("scores")
-      .select("*")
+      .from("score_entries")
+      .select("subject_id, score")
       .eq("student_id", student.id)
       .eq("semester", 1)
-      .maybeSingle();
+      .order("subject_id", { ascending: true });
 
     if (!error && data) {
-      const scoreData = data as ScoreRow;
+      const scoreMap = new Map(
+        (data as Array<{ subject_id: string; score: number | null }>).map(
+          (row) => [row.subject_id, row.score]
+        )
+      );
+      const subjectsForEdit = subjectsForSemester(1);
       setEditingScores(
         Object.fromEntries(
-          SUBJECTS.map((subject) => [
-            subject.key,
-            scoreData[subject.key] === null ||
-            scoreData[subject.key] === undefined
+          subjectsForEdit.map((subject) => [
+            subject.id,
+            scoreMap.get(subject.id) === null ||
+            scoreMap.get(subject.id) === undefined
               ? ""
-              : String(scoreData[subject.key]),
+              : String(scoreMap.get(subject.id)),
           ])
         )
       );
@@ -543,27 +595,32 @@ export default function TranskripPage() {
   const loadScoresForSemester = async (semesterNumber: number) => {
     if (!supabase || !editingStudent) return;
     const { data, error } = await supabase
-      .from("scores")
-      .select("*")
+      .from("score_entries")
+      .select("subject_id, score")
       .eq("student_id", editingStudent.id)
-      .eq("semester", semesterNumber)
-      .maybeSingle();
+      .eq("semester", semesterNumber);
 
-    if (error || !data) {
+    const subjectsForEdit = subjectsForSemester(semesterNumber);
+    if (error) {
       setEditingScores(
-        Object.fromEntries(SUBJECTS.map((subject) => [subject.key, ""]))
+        Object.fromEntries(subjectsForEdit.map((subject) => [subject.id, ""]))
       );
       return;
     }
 
-    const scoreData = data as ScoreRow;
+    const scoreMap = new Map(
+      (data as Array<{ subject_id: string; score: number | null }>).map(
+        (row) => [row.subject_id, row.score]
+      )
+    );
     setEditingScores(
       Object.fromEntries(
-        SUBJECTS.map((subject) => [
-          subject.key,
-          scoreData[subject.key] === null || scoreData[subject.key] === undefined
+        subjectsForEdit.map((subject) => [
+          subject.id,
+          scoreMap.get(subject.id) === null ||
+          scoreMap.get(subject.id) === undefined
             ? ""
-            : String(scoreData[subject.key]),
+            : String(scoreMap.get(subject.id)),
         ])
       )
     );
@@ -573,15 +630,20 @@ export default function TranskripPage() {
     if (!supabase || !editingStudent) return;
     setSavingEdit(true);
 
-    const payload: Record<string, number | null> = {};
-    SUBJECTS.forEach((subject) => {
-      const raw = editingScores[subject.key];
+    const subjectsForEdit = subjectsForSemester(editingSemester);
+    const payload = subjectsForEdit.map((subject) => {
+      const raw = editingScores[subject.id];
       if (raw === "") {
-        payload[subject.key] = null;
-        return;
+        return {
+          subject_id: subject.id,
+          score: null,
+        };
       }
       const numeric = Number(String(raw).replace(/,/g, "."));
-      payload[subject.key] = Number.isFinite(numeric) ? numeric : null;
+      return {
+        subject_id: subject.id,
+        score: Number.isFinite(numeric) ? numeric : null,
+      };
     });
 
     const tahunAjaranForSemester = yearLabelForSemester(
@@ -589,15 +651,17 @@ export default function TranskripPage() {
       editingSemester
     );
 
-    const { error } = await supabase.from("scores").upsert(
-      {
-        student_id: editingStudent.id,
-        tahun_ajaran: tahunAjaranForSemester,
-        semester: editingSemester,
-        ...payload,
-      },
-      { onConflict: "student_id,tahun_ajaran,semester" }
-    );
+    const entries: ScoreEntry[] = payload.map((entry) => ({
+      student_id: editingStudent.id,
+      subject_id: entry.subject_id,
+      tahun_ajaran: tahunAjaranForSemester,
+      semester: editingSemester,
+      score: entry.score,
+    }));
+
+    const { error } = await supabase.from("score_entries").upsert(entries, {
+      onConflict: "student_id,subject_id,tahun_ajaran,semester",
+    });
 
     if (error) {
       setStatus(`Gagal menyimpan nilai. ${error.message}`);
@@ -624,8 +688,8 @@ export default function TranskripPage() {
     setStatus(null);
 
     const { data: scores, error } = await supabase
-      .from("scores")
-      .select("*")
+      .from("score_entries")
+      .select("semester, subject_id, score")
       .eq("student_id", student.id)
       .order("semester", { ascending: true });
 
@@ -721,10 +785,18 @@ export default function TranskripPage() {
     doc.setFontSize(9);
     doc.text(rightText, startX + leftWidth + numberWidth + gap, 126);
 
-    const scoreMap = new Map<number, ScoreRow>();
-    (scores ?? []).forEach((score) =>
-      scoreMap.set(score.semester, score as ScoreRow)
-    );
+    const scoreMap = new Map<number, Map<string, number | null>>();
+    (scores ?? []).forEach((score) => {
+      const entry = score as {
+        semester: number;
+        subject_id: string;
+        score: number | null;
+      };
+      if (!scoreMap.has(entry.semester)) {
+        scoreMap.set(entry.semester, new Map());
+      }
+      scoreMap.get(entry.semester)!.set(entry.subject_id, entry.score);
+    });
     const semesters = Array.from(scoreMap.keys()).sort((a, b) => a - b);
     const startSemester = semesters[0] ?? 1;
     const endSemester = semesters[semesters.length - 1] ?? 6;
@@ -763,26 +835,21 @@ export default function TranskripPage() {
       headStyles: { fillColor: [20, 25, 37] },
     });
 
-    const subjectRows = SUBJECTS_FULL.map((subject, index) => {
-      if (subject.key === "mk_group") {
-        return [String(index + 1), subject.label, ""];
-      }
-
+    const activeSubjects = subjects.filter((subject) => subject.active);
+    const subjectRows = activeSubjects.map((subject, index) => {
       const values: number[] = [];
-      scoreMap.forEach((score) => {
-        const value = Number(score[subject.key] ?? NaN);
+      scoreMap.forEach((scoreBySubject) => {
+        const value = Number(scoreBySubject.get(subject.id) ?? NaN);
         if (Number.isFinite(value)) values.push(value);
       });
       const average = values.length
         ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)
         : "-";
 
-      const numberLabel = subject.key === "mk" ? "" : String(index + 1);
-      return [numberLabel, subject.label, average];
+      return [String(index + 1), subject.name, average];
     });
 
     const overallValues = subjectRows
-      .filter((row) => row[1] !== "Muatan Lokal")
       .map((row) => Number(row[2]))
       .filter((value) => Number.isFinite(value));
     const overallAverage = overallValues.length
@@ -865,7 +932,7 @@ export default function TranskripPage() {
     setStatus(null);
 
     const { error } = await supabase
-      .from("scores")
+      .from("score_entries")
       .delete()
       .eq("student_id", student.id);
 
@@ -1200,17 +1267,17 @@ export default function TranskripPage() {
             </div>
 
             <div className="mt-6 grid gap-4 md:grid-cols-3">
-              {SUBJECTS.map((subject) => (
-                <div key={subject.key} className="space-y-2">
+              {subjectsForSemester(editingSemester).map((subject) => (
+                <div key={subject.id} className="space-y-2">
                   <label className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                    {subject.label}
+                    {subject.name}
                   </label>
                   <input
-                    value={editingScores[subject.key] ?? ""}
+                    value={editingScores[subject.id] ?? ""}
                     onChange={(event) =>
                       setEditingScores((prev) => ({
                         ...prev,
-                        [subject.key]: event.target.value,
+                        [subject.id]: event.target.value,
                       }))
                     }
                     className="w-full rounded-2xl border border-white/10 bg-[#0c1220] px-4 py-3 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
