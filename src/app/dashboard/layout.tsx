@@ -24,6 +24,7 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const supabase = getSupabaseClient();
   const [ready, setReady] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,18 +91,51 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen bg-[#0e1118] text-slate-100">
       <div className="mx-auto flex min-h-screen max-w-6xl items-start gap-6 px-4 py-6">
-        <aside className="sticky top-6 flex h-[calc(100vh-3rem)] w-60 flex-col gap-6 rounded-[36px] bg-gradient-to-b from-[#37b0ff] via-[#2f91ff] to-[#2b6dff] p-5 text-slate-900 shadow-[0_30px_70px_rgba(18,27,55,0.45)]">
-          <div className="flex items-center gap-3 rounded-[26px] bg-white/85 px-4 py-3">
+        <aside
+          className={`sticky top-6 flex h-[calc(100vh-3rem)] flex-col gap-6 rounded-[36px] bg-gradient-to-b from-[#3b0f16] via-[#2b0a10] to-[#160407] p-5 text-slate-100 shadow-[0_30px_70px_rgba(18,27,55,0.45)] transition-all duration-300 ${
+            collapsed ? "w-20" : "w-60"
+          }`}
+        >
+          <div
+            className={`flex items-center rounded-[26px] bg-white/90 px-4 py-3 text-slate-900 transition-all ${
+              collapsed ? "justify-center" : "gap-3"
+            }`}
+          >
             <Image src={LOGO_LEFT} alt="Logo sekolah" width={36} height={36} />
-            <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-slate-500">
-                Admin
-              </p>
-              <p className="text-sm font-semibold text-slate-900">
-                SMP Negeri 1 Bukit
-              </p>
-            </div>
+            {!collapsed ? (
+              <div>
+                <p className="text-xs uppercase tracking-[0.24em] text-slate-500">
+                  Admin
+                </p>
+                <p className="text-sm font-semibold text-slate-900">
+                  SMP Negeri 1 Bukit
+                </p>
+              </div>
+            ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed((prev) => !prev)}
+            className="flex items-center justify-center rounded-full border border-white/25 px-3 py-2 text-white/90 transition hover:bg-white/10"
+            aria-label={collapsed ? "Buka sidebar" : "Minimize sidebar"}
+            title={collapsed ? "Buka sidebar" : "Minimize sidebar"}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`h-4 w-4 transition-transform ${
+                collapsed ? "rotate-180" : ""
+              }`}
+            >
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </button>
 
           <nav className="flex flex-col gap-3">
             {menu.map((item) => {
@@ -117,9 +151,12 @@ export default function DashboardLayout({
                 <Link
                   key={item.label}
                   href={item.href}
-                  className={`${base} ${active ? activeClass : idleClass}`}
+                  title={collapsed ? item.label : undefined}
+                  className={`${base} ${active ? activeClass : idleClass} ${
+                    collapsed ? "px-3 text-xs" : ""
+                  }`}
                 >
-                  {item.label}
+                  {collapsed ? item.label.charAt(0) : item.label}
                 </Link>
               );
             })}
@@ -127,9 +164,12 @@ export default function DashboardLayout({
 
           <button
             onClick={handleLogout}
-            className="mt-auto rounded-full border border-white/60 px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/90 transition hover:bg-white/15"
+            title={collapsed ? "Logout" : undefined}
+            className={`mt-auto rounded-full border border-white/60 px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/90 transition hover:bg-white/15 ${
+              collapsed ? "px-3 text-[10px]" : ""
+            }`}
           >
-            Logout
+            {collapsed ? "Out" : "Logout"}
           </button>
         </aside>
 
